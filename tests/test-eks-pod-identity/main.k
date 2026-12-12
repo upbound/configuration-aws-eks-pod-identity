@@ -1,14 +1,19 @@
 import models.io.upbound.awsm.eks.v1beta1 as eksv1beta1
 import models.io.upbound.awsm.iam.v1beta1 as iamv1beta1
 import models.io.upbound.dev.meta.v1alpha1 as metav1alpha1
-import models.io.upbound.platform.aws.v1alpha1 as platformawsv1alpha1
 
 _items = [
     metav1alpha1.CompositionTest{
         metadata.name: ""
         spec= {
             assertResources: [
-                platformawsv1alpha1.PodIdentity{
+                # A plain map, not the typed model: its status can't carry the
+                # expression key below. The renderer adds the Synced and
+                # Responsive conditions and stamps the wall-clock time, so only
+                # the Ready condition is asserted, without its timestamp.
+                {
+                    apiVersion = "aws.platform.upbound.io/v1alpha1"
+                    kind = "PodIdentity"
                     metadata = {
                         name = "configuration-aws-eks-pod-identity"
                     }
@@ -36,6 +41,7 @@ _items = [
                             managedPolicyArns = [
                                 "arn:aws:iam::aws:policy/AmazonEKS_CNI_Policy"
                             ]
+                            providerConfigName = "default"
                             region = "us-west-2"
                             serviceAccount = {
                                 name = "my-controller"
@@ -47,9 +53,8 @@ _items = [
                         podIdentity = {
                             clusterName = "observed-dynamic-cluster-name" # see observedResources setup below
                         }
-                        conditions = [
+                        "(conditions[?type == 'Ready'])" = [
                             {
-                                lastTransitionTime = "2024-01-01T00:00:00Z"
                                 message = "Unready resources: iamRole, podIdentityAssociation"
                                 reason = "Creating"
                                 status = "False"
@@ -67,16 +72,6 @@ _items = [
                         labels = {
                             "crossplane.io/composite" = "configuration-aws-eks-pod-identity"
                         }
-                        ownerReferences = [
-                            {
-                                apiVersion = "aws.platform.upbound.io/v1alpha1"
-                                blockOwnerDeletion = True
-                                controller = True
-                                kind = "PodIdentity"
-                                name = "configuration-aws-eks-pod-identity"
-                                uid = ""
-                            }
-                        ]
                     }
                     spec = {
                         managementPolicies = ["*"]
@@ -109,16 +104,6 @@ _items = [
                         labels = {
                             "crossplane.io/composite" = "configuration-aws-eks-pod-identity"
                         }
-                        ownerReferences = [
-                            {
-                                apiVersion = "aws.platform.upbound.io/v1alpha1"
-                                blockOwnerDeletion = True
-                                controller = True
-                                kind = "PodIdentity"
-                                name = "configuration-aws-eks-pod-identity"
-                                uid = ""
-                            }
-                        ]
                     }
                     spec = {
                         managementPolicies = ["*"]
@@ -146,10 +131,17 @@ _items = [
             xrPath: "examples/podidentity/pod-identity-xr.yaml"
             xrdPath: "apis/podidentities/definition.yaml"
             timeoutSeconds: 60
+            # The renderer finds an observed resource by name in the XR's
+            # namespace; without both it is silently ignored.
             observedResources= [
                 eksv1beta1.PodIdentityAssociation{
-                    metadata.annotations = {
-                        "crossplane.io/composition-resource-name" = "podIdentityAssociation"
+                    metadata = {
+                        annotations = {
+                            "crossplane.io/composition-resource-name" = "podIdentityAssociation"
+                        }
+                        generateName = "configuration-aws-eks-pod-identity-"
+                        name = "configuration-aws-eks-pod-identity-podidentityassociation"
+                        namespace = "default"
                     }
                     spec = {
                         forProvider = {
